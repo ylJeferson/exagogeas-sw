@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { FileJson, Settings, FolderOpen, Globe2, FileCheck2, ShieldCheck, History, Cloud, HardDrive, LoaderCircle, MonitorCog } from "lucide-react";
 import { COPY } from "./idiomas";
 import { SincronizacaoGoogle } from "./sincronizacao_google";
@@ -29,7 +30,16 @@ export default function App() {
   }, [idioma]);
   useEffect(() => {
     void invoke<string>("pasta_saida").then(setPasta).catch(() => setErro("failed"));
-    void invoke<boolean>("iniciar_minimizado").then(setMinimizado).catch(() => setErro("preferenceFailed"));
+    let ativo = true;
+    const abrir = listen("abrir-configuracoes", () => setConfig(true));
+    const inicio = listen<boolean>("inicio-alterado", ({ payload }) => setMinimizado(payload));
+    void inicio.then(() => invoke<boolean>("iniciar_minimizado"))
+      .then(valor => { if (ativo) setMinimizado(valor); })
+      .catch(() => { if (ativo) setErro("preferenceFailed"); });
+    return () => {
+      ativo = false;
+      for (const registro of [abrir, inicio]) void registro.then(remover => remover()).catch(() => {});
+    };
   }, []);
 
   async function alternarInicio() {

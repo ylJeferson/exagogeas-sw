@@ -36,6 +36,8 @@ A pasta padrão é **C:\config\programas\exagogeas-sw\usuario**. Contém o arqui
 
 Em Configurações, **Iniciar minimizado** abre o aplicativo apenas na bandeja. Fechar a janela também a oculta. Clique no ícone **E** para restaurá-la ou escolha **Sair** no menu da bandeja para encerrar.
 
+No Windows 11, ao registrar um novo ícone, o aplicativo tenta exibi-lo ao lado do relógio uma única vez. A posição final depende do Explorador. O menu do ícone também permite abrir **Configurações** e alternar **Iniciar minimizado**.
+
 Para mudar a raiz de **todos** os dados, feche o programa e crie **exagogeas_sw.portatil.ini** ao lado do executável. Exemplo:
 
 ~~~ini
