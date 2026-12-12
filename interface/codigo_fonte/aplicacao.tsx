@@ -1,0 +1,123 @@
+import { useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { FileJson, Settings, FolderOpen, Globe2, FileCheck2, ShieldCheck, History, Cloud, HardDrive, LoaderCircle } from "lucide-react";
+import { COPY } from "./idiomas";
+import { SincronizacaoGoogle } from "./sincronizacao_google";
+
+type Nuvem = { status: "synced" | "replace_required"; incomingId: string; currentId: string | null };
+type Resultado = { destino: string; nuvem: Nuvem | null; falha: boolean };
+type Idioma = keyof typeof COPY;
+
+export default function App() {
+  const [config, setConfig] = useState(false);
+  const [idioma, setIdioma] = useState<Idioma>(() => {
+    const idioma = localStorage.getItem("idioma") || navigator.language;
+    return idioma.startsWith("pt") ? "pt-BR" : "en";
+  });
+  const [pasta, setPasta] = useState("");
+  const [email, setEmail] = useState("");
+  const [ultima, setUltima] = useState<Resultado>();
+  const [erro, setErro] = useState<"invalid" | "failed" | "same">();
+  const [ocupado, setOcupado] = useState(false);
+  const dialogo = useRef<HTMLDialogElement>(null);
+  const t = COPY[idioma];
+
+  useEffect(() => {
+    document.documentElement.lang = idioma;
+    localStorage.setItem("idioma", idioma);
+  }, [idioma]);
+  useEffect(() => {
+    void invoke<string>("pasta_saida").then(setPasta).catch(() => setErro("failed"));
+  }, []);
+
+  async function mudarPasta() {
+    setOcupado(true);
+    try {
+      const nova = await invoke<string | null>("escolher_pasta");
+      if (nova) { setPasta(nova); setErro(undefined); }
+    } catch { setErro("failed"); }
+    finally { setOcupado(false); }
+  }
+
+  async function exportar() {
+    setOcupado(true);
+    setErro(undefined);
+    try {
+      const resultado = await invoke<Resultado | null>("exportar_perfil");
+      if (!resultado) return;
+      setUltima(resultado);
+      if (resultado.nuvem?.status === "replace_required") dialogo.current?.showModal();
+    } catch (e) {
+      setErro(e === "same_file" ? "same" : ["write_failed", "invalid_path"].includes(String(e)) ? "failed" : "invalid");
+    } finally { setOcupado(false); }
+  }
+
+  async function resolver(substituir: boolean) {
+    if (!ultima || ocupado) return;
+    setOcupado(true);
+    try {
+      const nuvem = await invoke<Nuvem | null>("google_resolver_troca", { substituir });
+      setUltima({ ...ultima, nuvem });
+    } catch { setUltima({ ...ultima, nuvem: null, falha: true }); }
+    finally { dialogo.current?.close(); setOcupado(false); }
+  }
+
+  return (
+    <div className="app-shell">
+      <aside>
+        <div className="brand"><span>V</span><div>yExagogeas<small>{t.portable}</small></div></div>
+        <nav>
+          <button disabled={ocupado} aria-current={!config} onClick={() => setConfig(false)}><FileJson />{t.title}</button>
+          <button disabled={ocupado} aria-current={config} onClick={() => setConfig(true)}><Settings />{t.settings}</button>
+        </nav>
+        <footer>{email ? <Cloud /> : <HardDrive />}<div>{email ? t.connected : t.session}{email && <small>{email}</small>}</div></footer>
+      </aside>
+      <main>
+        <header>
+          <label><Globe2 /><select value={idioma} aria-label={t.language} onChange={e => setIdioma(e.target.value as Idioma)}>
+            <option value="pt-BR">PT</option><option value="en">EN</option>
+          </select></label>
+        </header>
+        <div className="page">
+          <h1>{config ? t.settings : t.title}</h1>
+          {erro && <p role="alert">{t[erro]}</p>}
+          <section hidden={!config}>
+            <SincronizacaoGoogle key={ultima?.falha ? "erro" : "conta"} copy={t} onAccount={setEmail} />
+            <div className="settings-row">
+              <span className="settings-icon"><FolderOpen /></span>
+              <div><strong>{t.folder}</strong><p>{pasta}</p></div>
+              <button disabled={ocupado} onClick={mudarPasta} title={t.change} aria-label={t.change}><FolderOpen /></button>
+            </div>
+            <div className="privacy-row"><ShieldCheck />{t.privacy}</div>
+          </section>
+          <section hidden={config}>
+            <div className="stage">
+              <div className="symbol"><FileJson /></div>
+              <h2>{t.input}</h2>
+              <p>{t.format}</p>
+              <button className="primary" disabled={ocupado || !pasta} onClick={exportar}>
+                {ocupado ? <LoaderCircle className="spin" /> : <FolderOpen />}{ocupado ? t.saving : t.select}
+              </button>
+            </div>
+            <div className="settings-row">
+              <span className="settings-icon">{ultima ? <FileCheck2 /> : <History />}</span>
+              <div role="status"><strong>{ultima ? ultima.falha ? t.saved : ultima.nuvem?.status === "synced" ? t.synced : t.local : t.recent}</strong>
+                <p>{ultima?.destino || t.empty}</p>
+              </div>
+              <button title={t.folder} aria-label={t.folder} disabled={ocupado} onClick={() => setConfig(true)}><Settings /></button>
+            </div>
+          </section>
+        </div>
+      </main>
+      <dialog ref={dialogo} aria-labelledby="troca" onCancel={e => { e.preventDefault(); void resolver(false); }}>
+        <h2 id="troca">{t.other}</h2>
+        <p>{t.from}: {ultima?.nuvem?.currentId || "?"}</p>
+        <p>{t.to}: {ultima?.nuvem?.incomingId}</p>
+        <div className="actions">
+          <button disabled={ocupado} onClick={() => void resolver(false)}>{t.cancel}</button>
+          <button className="primary" disabled={ocupado} onClick={() => void resolver(true)}>{t.replace}</button>
+        </div>
+      </dialog>
+    </div>
+  );
+}

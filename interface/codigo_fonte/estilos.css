@@ -1,0 +1,61 @@
+:root {
+  font-family: "Segoe UI", sans-serif;
+  color: #202925;
+  background: #f3f5f4;
+  font-size: 13px;
+  --green: #19765b;
+  --line: #dce2df;
+  --muted: #60706a;
+}
+* { box-sizing: border-box; letter-spacing: 0; }
+body, h1, h2, p { margin: 0; }
+svg { flex: none; width: 17px; height: 17px; }
+button, select { font: inherit; cursor: pointer; }
+button { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-width: 38px; min-height: 36px; padding: 6px 12px; border: 1px solid #c7d0cc; border-radius: 6px; background: white; color: #115842; font-weight: 600; }
+button:hover { background: #f2faf6; border-color: var(--green); }
+button:disabled { opacity: .6; cursor: default; }
+button:focus-visible, select:focus-visible { outline: 2px solid #339c82; outline-offset: 2px; }
+.app-shell { height: 100vh; display: grid; grid-template-columns: 196px minmax(0, 1fr); }
+aside { display: flex; flex-direction: column; padding: 24px 14px; background: #252d2a; color: white; }
+.brand, footer { display: flex; gap: 11px; align-items: center; padding: 0 8px; font-weight: 700; }
+.brand span, .symbol, .settings-icon { display: grid; place-items: center; border-radius: 7px; }
+.brand span { width: 34px; height: 34px; background: #2d8a6c; font-size: 17px; }
+small { display: block; color: #b7c1bd; margin-top: 3px; font-size: 11px; overflow-wrap: anywhere; }
+nav { display: grid; gap: 5px; margin-top: 34px; }
+nav button { background: transparent; border: none; justify-content: flex-start; min-height: 40px; color: #c6d1cc; }
+nav button:hover { background: #303936; }
+nav button[aria-current="true"] { background: #35423d; box-shadow: inset 3px 0 #48a889; color: white; }
+footer { border-top: 1px solid #3a4541; margin-top: auto; padding-top: 18px; font-size: 11px; font-weight: 500; }
+footer svg { color: #73cdb3; }
+main { overflow: auto; }
+header, label, .actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+header { height: 52px; padding: 0 28px; background: white; border-bottom: 1px solid var(--line); }
+label { border: 1px solid var(--line); border-radius: 6px; padding: 5px 4px 5px 8px; gap: 3px; color: var(--muted); }
+select { font-size: 11px; font-weight: 700; background: white; border: none; }
+.page { max-width: 840px; margin: auto; padding: 28px; }
+h1 { font-size: 22px; margin-bottom: 21px; }
+h2 { font-size: 19px; }
+p { color: var(--muted); margin-top: 6px; font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+p[role="alert"] { background: #fff1f1; color: #963640; border-left: 3px solid #b7474d; padding: 12px; margin-bottom: 14px; }
+section, dialog { background: white; border-radius: 8px; border: 1px solid var(--line); }
+.stage { min-height: clamp(245px, 50vh, 380px); padding: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.symbol { color: #115842; background: #e4f2ed; border: 1px solid #b8d9cd; width: 66px; height: 66px; margin-bottom: 16px; }
+.symbol svg { width: 32px; height: 32px; }
+.primary { background: var(--green); border-color: #115842; color: white; }
+.primary:hover { background: #115842; }
+.stage button { min-height: 42px; margin-top: 24px; width: min(100%, 258px); }
+.settings-row, .privacy-row { display: grid; align-items: center; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; padding: 23px; border-top: 1px solid var(--line); }
+.settings-row:first-child { border: 0; }
+.settings-icon { color: #286783; background: #e6eff5; width: 40px; height: 40px; }
+.privacy-row { display: flex; color: var(--muted); line-height: 1.6; font-size: 12px; }
+dialog { padding: 24px; max-width: 92%; }
+dialog::backdrop { background: #14281f66; }
+.actions { margin-top: 22px; flex-wrap: wrap; }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (max-width: 740px) {
+  .app-shell { grid-template-columns: 172px minmax(0, 1fr); }
+  .page, .settings-row { padding: 17px; }
+  nav button { font-size: 12px; padding-inline: 7px; }
+  header { height: 44px; padding-right: 17px; }
+}

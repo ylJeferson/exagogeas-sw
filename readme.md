@@ -1,0 +1,56 @@
+<p align="center"><img src="src-tauri/icons/icon.svg" alt="Exagogeas" width="72"></p>
+<h1 align="center">Exagogeas SW</h1>
+
+---
+
+Aplicativo portátil para Windows que exporta um perfil de Summoners War a partir de um JSON completo ou de uma resposta de login já decodificada. Não lê a instalação do jogo nem intercepta tráfego.
+
+<p align="center">
+  <a href="https://github.com/ylJeferson/exagogeas-sw/archive/refs/heads/main.zip">Download do código</a> ·
+  <a href="https://github.com/ylJeferson/exagogeas-sw/issues/new?title=Bug%3A%20">Reportar Bug</a> ·
+  <a href="https://github.com/ylJeferson/exagogeas-sw/issues/new?title=Ideia%3A%20">Sugerir Ideias</a>
+</p>
+
+Gostou do projeto? Considere fazer uma [doação](https://www.paypal.com/donate/?business=3G3JKT9E3ZKXU&no_recurring=0&currency_code=BRL).
+
+## Exportação
+
+- Selecione um JSON com identificação do jogador, monstros, construções, runas e materiais de fabricação de runas. Limite de entrada: 64 MiB.
+- O arquivo de saída contém os campos de perfil permitidos. O nome e o ID do jogador continuam sendo dados pessoais. Não compartilhe o arquivo em issues ou no Git.
+- Uma entrada incompleta não substitui a exportação anterior.
+- O login Google é opcional. Ao exportar pela interface com uma conta conectada, o aplicativo também tenta enviar o perfil filtrado ao Drive. A troca de jogador exige confirmação. Uma falha no envio não remove a cópia local.
+- A sincronização exige a credencial OAuth de aplicativo para computador em **google_desktop.json** na pasta de dados da edição. Ela não é distribuída com o projeto. Somente clientes do mesmo projeto Google Cloud usam o mesmo espaço privado no Drive. O login dura apenas a sessão atual.
+
+## Execução
+
+Requisitos de compilação no Windows: Node.js, pnpm, Rust com MSVC, ferramentas de compilação C++ e WebView2 Runtime.
+
+~~~powershell
+pnpm install --frozen-lockfile
+pnpm desktop:build
+~~~
+
+Execute **src-tauri\target\release\exagogeas_sw.exe**. Para usar em outro computador com Windows e WebView2, leve apenas o executável. Não é necessário instalar o aplicativo nem iniciar um servidor local.
+
+A pasta padrão é **C:\config\programas\exagogeas-sw\usuario**. Contém o arquivo de preferências **configuracao.ini**, a pasta de exportações **exportacoes** e o perfil local do WebView. A pasta de exportação pode ser trocada em Configurações.
+
+Para mudar a raiz de **todos** os dados, feche o programa e crie **exagogeas_sw.portatil.ini** ao lado do executável. Exemplo:
+
+~~~ini
+pasta_dados=D:\MeusDados
+~~~
+
+Nesse exemplo a edição usa **D:\MeusDados\usuario**. Também é possível usar **pasta_dados=.\dados**, relativo ao executável. Não use pastas compartilhadas. O redirecionamento não move arquivos existentes. Para conservar preferências e perfis, transfira a pasta da edição com o programa fechado. Remova o INI portátil para voltar ao padrão.
+
+Exportação local por linha de comando, sem login nem envio ao Drive:
+
+~~~powershell
+.\exagogeas_sw.exe --importar-login "D:\entrada.json"
+.\exagogeas_sw.exe --importar-login "D:\entrada.json" "D:\perfis"
+~~~
+
+Um código de saída zero indica sucesso. O nome do arquivo é **perfil_&lt;id&gt;.json**.
+
+## Tecnologias
+
+Tauri, Rust, React, TypeScript e Vite.
