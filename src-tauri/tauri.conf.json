@@ -11,7 +11,8 @@
   },
   "app": {
     "windows": [{
-      "title": "yExagogeas SW",
+      "title": "Exagogeas SW",
+      "visible": false,
       "width": 920, "height": 620, "minWidth": 640, "minHeight": 480, "center": true
     }],
     "security": {

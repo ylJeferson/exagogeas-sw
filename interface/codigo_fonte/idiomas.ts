@@ -18,6 +18,8 @@ export const COPY = {
     privacy: "Com a conta conectada, cada exportação também é enviada à pasta privada do aplicativo no Google Drive.",
     same: "Selecione um arquivo diferente do destino da exportação.",
     portable: "Portátil", session: "Somente neste computador", connected: "Google Drive conectado",
+    startMinimized: "Iniciar minimizado", startMinimizedDescription: "Abrir o aplicativo oculto na bandeja.",
+    enabled: "Ativado", disabled: "Desativado", preferenceFailed: "Não foi possível acessar a preferência de inicialização.",
   },
   en: {
     googleAccount: "Google account", googleConnect: "Sign in with Google",
@@ -38,6 +40,8 @@ export const COPY = {
     privacy: "When signed in, each export is also sent to the app's private folder in Google Drive.",
     same: "Select a file other than the export destination.",
     portable: "Portable", session: "This computer only", connected: "Google Drive connected",
+    startMinimized: "Start minimized", startMinimizedDescription: "Start the app hidden in the system tray.",
+    enabled: "Enabled", disabled: "Disabled", preferenceFailed: "Could not access the startup preference.",
   },
 };
 export type Copy = (typeof COPY)[keyof typeof COPY];

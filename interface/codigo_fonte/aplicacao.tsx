@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { FileJson, Settings, FolderOpen, Globe2, FileCheck2, ShieldCheck, History, Cloud, HardDrive, LoaderCircle } from "lucide-react";
+import { FileJson, Settings, FolderOpen, Globe2, FileCheck2, ShieldCheck, History, Cloud, HardDrive, LoaderCircle, MonitorCog } from "lucide-react";
 import { COPY } from "./idiomas";
 import { SincronizacaoGoogle } from "./sincronizacao_google";
 
@@ -17,8 +17,9 @@ export default function App() {
   const [pasta, setPasta] = useState("");
   const [email, setEmail] = useState("");
   const [ultima, setUltima] = useState<Resultado>();
-  const [erro, setErro] = useState<"invalid" | "failed" | "same">();
+  const [erro, setErro] = useState<"invalid" | "failed" | "same" | "preferenceFailed">();
   const [ocupado, setOcupado] = useState(false);
+  const [minimizado, setMinimizado] = useState<boolean>();
   const dialogo = useRef<HTMLDialogElement>(null);
   const t = COPY[idioma];
 
@@ -28,7 +29,18 @@ export default function App() {
   }, [idioma]);
   useEffect(() => {
     void invoke<string>("pasta_saida").then(setPasta).catch(() => setErro("failed"));
+    void invoke<boolean>("iniciar_minimizado").then(setMinimizado).catch(() => setErro("preferenceFailed"));
   }, []);
+
+  async function alternarInicio() {
+    setOcupado(true);
+    setErro(undefined);
+    try {
+      await invoke("definir_inicio_minimizado", { ativado: !minimizado });
+      setMinimizado(!minimizado);
+    } catch { setErro("preferenceFailed"); }
+    finally { setOcupado(false); }
+  }
 
   async function mudarPasta() {
     setOcupado(true);
@@ -65,7 +77,7 @@ export default function App() {
   return (
     <div className="app-shell">
       <aside>
-        <div className="brand"><span>V</span><div>yExagogeas<small>{t.portable}</small></div></div>
+        <div className="brand"><span>E</span><div>Exagogeas<small>{t.portable}</small></div></div>
         <nav>
           <button disabled={ocupado} aria-current={!config} onClick={() => setConfig(false)}><FileJson />{t.title}</button>
           <button disabled={ocupado} aria-current={config} onClick={() => setConfig(true)}><Settings />{t.settings}</button>
@@ -83,6 +95,15 @@ export default function App() {
           {erro && <p role="alert">{t[erro]}</p>}
           <section hidden={!config}>
             <SincronizacaoGoogle key={ultima?.falha ? "erro" : "conta"} copy={t} onAccount={setEmail} />
+            <div className="settings-row">
+              <span className="settings-icon"><MonitorCog /></span>
+              <div><strong>{t.startMinimized}</strong><p>{t.startMinimizedDescription}</p></div>
+              <button type="button" className="settings-toggle" role="switch" aria-label={t.startMinimized}
+                aria-checked={minimizado ?? false} disabled={ocupado || minimizado === undefined} onClick={alternarInicio}>
+                <span className="toggle-track" aria-hidden="true" />
+                {minimizado ? t.enabled : t.disabled}
+              </button>
+            </div>
             <div className="settings-row">
               <span className="settings-icon"><FolderOpen /></span>
               <div><strong>{t.folder}</strong><p>{pasta}</p></div>

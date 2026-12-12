@@ -34,6 +34,8 @@ Execute **src-tauri\target\release\exagogeas_sw.exe**. Para usar em outro comput
 
 A pasta padrão é **C:\config\programas\exagogeas-sw\usuario**. Contém o arquivo de preferências **configuracao.ini**, a pasta de exportações **exportacoes** e o perfil local do WebView. A pasta de exportação pode ser trocada em Configurações.
 
+Em Configurações, **Iniciar minimizado** abre o aplicativo apenas na bandeja. Fechar a janela também a oculta. Clique no ícone **E** para restaurá-la ou escolha **Sair** no menu da bandeja para encerrar.
+
 Para mudar a raiz de **todos** os dados, feche o programa e crie **exagogeas_sw.portatil.ini** ao lado do executável. Exemplo:
 
 ~~~ini
