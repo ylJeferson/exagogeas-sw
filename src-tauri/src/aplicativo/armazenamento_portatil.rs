@@ -6,17 +6,18 @@ use std::{
 };
 
 static PASTA: OnceLock<PathBuf> = OnceLock::new();
+pub(crate) const PREFERENCIAS: &str = concat!(env!("CARGO_PKG_NAME"), ".ini");
 
 pub(crate) fn dados() -> &'static Path {
     PASTA.get().expect("Armazenamento nao inicializado")
 }
 
 fn raiz_dados() -> &'static Path {
-    dados().parent().expect("Raiz da edicao indisponivel")
+    dados().parent().expect("Raiz dos dados indisponivel")
 }
 
 fn preferencia_saida() -> PathBuf {
-    raiz_dados().join("configuracao/exportacao.ini")
+    dados().join("exportacao.ini")
 }
 
 fn ler_destino(ini: &str) -> Option<&str> {
@@ -78,10 +79,9 @@ fn gravar_destino(destino: &Path, inicial: bool) -> io::Result<()> {
 
 fn preparar_saida() -> io::Result<()> {
     let padrao = raiz_dados().join("exportacoes");
-    criar_privada(&raiz_dados().join("configuracao"))?;
     criar_privada(&padrao)?;
     if !preferencia_saida().try_exists()? {
-        let antigo = match fs::read_to_string(dados().join("configuracao.ini")) {
+        let antigo = match fs::read_to_string(dados().join(PREFERENCIAS)) {
             Ok(ini) => ini,
             Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
             Err(e) => return Err(e),
@@ -141,18 +141,89 @@ fn raiz(exe: &Path) -> Result<PathBuf, String> {
     caminho.ok_or_else(|| "Falta pasta_dados no INI portatil".into())
 }
 
+// A migracao so trata os itens conhecidos. Nunca mescla pastas nem substitui
+// arquivos diferentes quando uma das edicoes ja usa o destino.
+fn migrar_legado(base: &Path, webview: &Path) -> io::Result<()> {
+    let antiga = base.join(crate::PASTA_ANTIGA);
+    if !antiga.try_exists()? {
+        return Ok(());
+    }
+    if !fs::symlink_metadata(&antiga)?.is_dir() {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let mut itens = Vec::new();
+    let mut adicionar = |nome: &str, destino: &Path| -> io::Result<()> {
+        let origem = antiga.join(nome);
+        if !origem.try_exists()? {
+            return Ok(());
+        }
+        if fs::symlink_metadata(&origem)?.is_symlink() {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        let duplicado = destino.try_exists()?;
+        if duplicado
+            && (nome != "google_desktop.json"
+                || !fs::symlink_metadata(destino)?.is_file()
+                || fs::read(&origem)? != fs::read(destino)?)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                format!(
+                    "Conflito entre {} e {}",
+                    origem.display(),
+                    destino.display()
+                ),
+            ));
+        }
+        itens.push((origem, destino.to_path_buf(), duplicado));
+        Ok(())
+    };
+    for nome in crate::DADOS_ANTIGOS {
+        adicionar(nome, &dados().join(nome))?;
+    }
+    adicionar("webview", webview)?;
+    adicionar("configuracao.ini", &dados().join(PREFERENCIAS))?;
+    adicionar("google_desktop.json", &dados().join("google_desktop.json"))?;
+    let migrando = !itens.is_empty();
+    for (origem, destino, duplicado) in itens {
+        if duplicado {
+            fs::remove_file(origem)?;
+        } else {
+            fs::rename(origem, destino)?;
+        }
+    }
+    if migrando && fs::read_dir(&antiga)?.next().is_none() {
+        // No Windows, o OneDrive pode marcar até uma pasta vazia como somente leitura.
+        #[cfg(windows)]
+        if let Ok(meta) = fs::symlink_metadata(&antiga) {
+            let mut permissoes = meta.permissions();
+            if meta.is_dir() && permissoes.readonly() {
+                permissoes.set_readonly(false);
+                let _ = fs::set_permissions(&antiga, permissoes);
+            }
+        }
+        // A limpeza nao deve bloquear o aplicativo depois de migrar os dados.
+        let _ = fs::remove_dir(&antiga);
+    }
+    Ok(())
+}
+
 pub(crate) fn preparar() -> Result<PathBuf, String> {
     let exe = env::current_exe().map_err(|e| e.to_string())?;
-    let pasta = raiz(&exe)?.join(crate::EDICAO);
-    fs::create_dir_all(pasta.parent().unwrap())
+    let base = raiz(&exe)?;
+    let pasta = base.join("configuracao");
+    fs::create_dir_all(&base)
         .and_then(|_| criar_privada(&pasta))
         .map_err(|e| format!("Nao foi possivel acessar {}: {e}", pasta.display()))?;
     PASTA
         .set(pasta.clone())
         .map_err(|_| "Pasta ja configurada")?;
+    // Os dois processos podem usar o WebView2 ao mesmo tempo.
+    let webview = pasta.join("webview").join(env!("CARGO_PKG_NAME"));
+    fs::create_dir_all(pasta.join("webview")).map_err(|e| e.to_string())?;
+    migrar_legado(&base, &webview).map_err(|e| format!("Falha ao migrar dados locais: {e}"))?;
     preparar_saida().map_err(|e| format!("Falha ao preparar a pasta de exportacao: {e}"))?;
-    // Antes de iniciar o Tauri, para que as preferencias do WebView acompanhem os dados.
-    env::set_var("WEBVIEW2_USER_DATA_FOLDER", pasta.join("webview"));
+    env::set_var("WEBVIEW2_USER_DATA_FOLDER", webview);
     Ok(pasta)
 }
 

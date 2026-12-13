@@ -10,7 +10,8 @@ mod sincronizacao_google;
 
 use std::path::PathBuf;
 
-const EDICAO: &str = "usuario";
+const PASTA_ANTIGA: &str = "usuario";
+const DADOS_ANTIGOS: &[&str] = &[];
 
 fn iniciar() -> Result<(), String> {
     let pasta = portatil::preparar()?;

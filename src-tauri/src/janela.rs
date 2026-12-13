@@ -11,7 +11,7 @@ use tauri::{
     AppHandle, Emitter, Manager,
 };
 
-const INI: &str = "configuracao.ini";
+const INI: &str = portatil::PREFERENCIAS;
 static GRAVACAO: Mutex<()> = Mutex::new(());
 
 struct Configuracao {

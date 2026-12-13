@@ -19,7 +19,7 @@ Gostou do projeto? Considere fazer uma [doação](https://www.paypal.com/donate/
 - O arquivo de saída contém os campos de perfil permitidos. O nome e o ID do jogador continuam sendo dados pessoais. Não compartilhe o arquivo em issues ou no Git.
 - Uma entrada incompleta não substitui a exportação anterior.
 - O login Google é opcional. Ao exportar pela interface com uma conta conectada, o aplicativo também tenta enviar o perfil filtrado ao Drive. A troca de jogador exige confirmação. Uma falha no envio não remove a cópia local.
-- A sincronização exige a credencial OAuth de aplicativo para computador em **google_desktop.json** na pasta de dados da edição. Ela não é distribuída com o projeto. Somente clientes do mesmo projeto Google Cloud usam o mesmo espaço privado no Drive. O login dura apenas a sessão atual.
+- A sincronização exige a credencial OAuth de aplicativo para computador em **configuracao\google_desktop.json**. Ela não é distribuída com o projeto. Somente clientes do mesmo projeto Google Cloud usam o mesmo espaço privado no Drive. O login dura apenas a sessão atual.
 
 ## Execução
 
@@ -32,9 +32,9 @@ pnpm desktop:build
 
 Execute **src-tauri\target\release\exagogeas_sw.exe**. Para usar em outro computador com Windows e WebView2, leve apenas o executável. Não é necessário instalar o aplicativo nem iniciar um servidor local.
 
-As duas edições exportam para **C:\config\programas\exagogeas-sw\exportacoes**. Alterar a pasta em Configurações atualiza o destino das duas edições em **configuracao\exportacao.ini**. O arquivo de preferências **configuracao.ini**, a credencial Google e o perfil do WebView ficam na subpasta **usuario**.
+As duas edições usam a mesma raiz **C:\config\programas\exagogeas-sw**. Os perfis ficam em **exportacoes**. Alterar o destino atualiza **configuracao\exportacao.ini** para ambas. As preferências deste executável ficam em **configuracao\exagogeas_sw.ini** e os dados da interface em **configuracao\webview\exagogeas_sw**.
 
-Na primeira abertura, o destino padrão antigo passa a usar a pasta comum. Se já havia um destino personalizado, a primeira edição aberta o usa para inicializar a preferência compartilhada. Arquivos anteriores não são apagados.
+Ao atualizar, feche a versão anterior. A nova versão migra os arquivos conhecidos para **configuracao**. Credenciais idênticas são reunidas em uma cópia. Arquivos diferentes no mesmo destino geram um aviso de conflito. A pasta antiga só é removida quando vazia.
 
 Em Configurações, **Iniciar minimizado** abre o aplicativo apenas na bandeja. Fechar a janela também a oculta. Clique no ícone **E** para restaurá-la ou escolha **Sair** no menu da bandeja para encerrar.
 
