@@ -29,7 +29,11 @@ export default function App() {
     localStorage.setItem("idioma", idioma);
   }, [idioma]);
   useEffect(() => {
-    void invoke<string>("pasta_saida").then(setPasta).catch(() => setErro("failed"));
+    const atualizarPasta = () => {
+      void invoke<string>("pasta_saida").then(setPasta).catch(() => setErro("failed"));
+    };
+    atualizarPasta();
+    window.addEventListener("focus", atualizarPasta);
     let ativo = true;
     const abrir = listen("abrir-configuracoes", () => setConfig(true));
     const inicio = listen<boolean>("inicio-alterado", ({ payload }) => setMinimizado(payload));
@@ -38,6 +42,7 @@ export default function App() {
       .catch(() => { if (ativo) setErro("preferenceFailed"); });
     return () => {
       ativo = false;
+      window.removeEventListener("focus", atualizarPasta);
       for (const registro of [abrir, inicio]) void registro.then(remover => remover()).catch(() => {});
     };
   }, []);

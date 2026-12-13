@@ -1,5 +1,6 @@
 use std::{
-    env, fs, io,
+    env, fs,
+    io::{self, Write},
     path::{Path, PathBuf},
     sync::OnceLock,
 };
@@ -8,6 +9,90 @@ static PASTA: OnceLock<PathBuf> = OnceLock::new();
 
 pub(crate) fn dados() -> &'static Path {
     PASTA.get().expect("Armazenamento nao inicializado")
+}
+
+fn raiz_dados() -> &'static Path {
+    dados().parent().expect("Raiz da edicao indisponivel")
+}
+
+fn preferencia_saida() -> PathBuf {
+    raiz_dados().join("configuracao/exportacao.ini")
+}
+
+fn ler_destino(ini: &str) -> Option<&str> {
+    let mut aplicativo = false;
+    for linha in ini.trim_start_matches('\u{feff}').lines().map(str::trim) {
+        if linha.starts_with('[') {
+            aplicativo = linha.eq_ignore_ascii_case("[aplicativo]");
+        } else if aplicativo {
+            if let Some((chave, valor)) = linha.split_once('=') {
+                if chave.trim().eq_ignore_ascii_case("pasta_saida") && !valor.trim().is_empty() {
+                    return Some(valor.trim());
+                }
+            }
+        }
+    }
+    None
+}
+
+pub(crate) fn pasta_exportacao() -> Result<PathBuf, String> {
+    let ini = fs::read_to_string(preferencia_saida()).map_err(|e| e.to_string())?;
+    let valor = ler_destino(&ini).ok_or("pasta_saida ausente em exportacao.ini")?;
+    let destino = raiz_dados().join(valor);
+    if !destino.is_absolute() {
+        return Err("Pasta de exportacao invalida".into());
+    }
+    Ok(destino)
+}
+
+pub(crate) fn definir_saida(destino: &Path) -> Result<(), String> {
+    let destino = std::path::absolute(destino).map_err(|e| e.to_string())?;
+    gravar_destino(&destino, false).map_err(|e| e.to_string())
+}
+
+fn gravar_destino(destino: &Path, inicial: bool) -> io::Result<()> {
+    let relativo = destino.strip_prefix(raiz_dados()).unwrap_or(destino);
+    let texto = relativo.to_str().ok_or(io::ErrorKind::InvalidInput)?;
+    if texto.contains(['\n', '\r']) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let arquivo = preferencia_saida();
+    let mut temp = tempfile::NamedTempFile::new_in(arquivo.parent().unwrap())?;
+    writeln!(
+        temp,
+        "[aplicativo]\npasta_saida={}",
+        if texto.is_empty() { "." } else { texto }
+    )?;
+    temp.as_file().sync_all()?;
+    if inicial {
+        // As duas edicoes podem ser abertas pela primeira vez ao mesmo tempo.
+        match temp.persist_noclobber(&arquivo) {
+            Err(e) if e.error.kind() != io::ErrorKind::AlreadyExists => return Err(e.error),
+            _ => {}
+        }
+    } else {
+        temp.persist(&arquivo).map_err(|e| e.error)?;
+    }
+    Ok(())
+}
+
+fn preparar_saida() -> io::Result<()> {
+    let padrao = raiz_dados().join("exportacoes");
+    criar_privada(&raiz_dados().join("configuracao"))?;
+    criar_privada(&padrao)?;
+    if !preferencia_saida().try_exists()? {
+        let antigo = match fs::read_to_string(dados().join("configuracao.ini")) {
+            Ok(ini) => ini,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
+            Err(e) => return Err(e),
+        };
+        let destino = match ler_destino(&antigo) {
+            Some(valor) if Path::new(valor) != Path::new("exportacoes") => dados().join(valor),
+            _ => padrao,
+        };
+        gravar_destino(&destino, true)?;
+    }
+    Ok(())
 }
 
 fn raiz(exe: &Path) -> Result<PathBuf, String> {
@@ -65,6 +150,7 @@ pub(crate) fn preparar() -> Result<PathBuf, String> {
     PASTA
         .set(pasta.clone())
         .map_err(|_| "Pasta ja configurada")?;
+    preparar_saida().map_err(|e| format!("Falha ao preparar a pasta de exportacao: {e}"))?;
     // Antes de iniciar o Tauri, para que as preferencias do WebView acompanhem os dados.
     env::set_var("WEBVIEW2_USER_DATA_FOLDER", pasta.join("webview"));
     Ok(pasta)

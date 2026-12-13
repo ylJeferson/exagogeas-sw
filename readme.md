@@ -32,7 +32,9 @@ pnpm desktop:build
 
 Execute **src-tauri\target\release\exagogeas_sw.exe**. Para usar em outro computador com Windows e WebView2, leve apenas o executável. Não é necessário instalar o aplicativo nem iniciar um servidor local.
 
-A pasta padrão é **C:\config\programas\exagogeas-sw\usuario**. Contém o arquivo de preferências **configuracao.ini**, a pasta de exportações **exportacoes** e o perfil local do WebView. A pasta de exportação pode ser trocada em Configurações.
+As duas edições exportam para **C:\config\programas\exagogeas-sw\exportacoes**. Alterar a pasta em Configurações atualiza o destino das duas edições em **configuracao\exportacao.ini**. O arquivo de preferências **configuracao.ini**, a credencial Google e o perfil do WebView ficam na subpasta **usuario**.
+
+Na primeira abertura, o destino padrão antigo passa a usar a pasta comum. Se já havia um destino personalizado, a primeira edição aberta o usa para inicializar a preferência compartilhada. Arquivos anteriores não são apagados.
 
 Em Configurações, **Iniciar minimizado** abre o aplicativo apenas na bandeja. Fechar a janela também a oculta. Clique no ícone **E** para restaurá-la ou escolha **Sair** no menu da bandeja para encerrar.
 
@@ -44,7 +46,7 @@ Para mudar a raiz de **todos** os dados, feche o programa e crie **exagogeas_sw.
 pasta_dados=D:\MeusDados
 ~~~
 
-Nesse exemplo a edição usa **D:\MeusDados\usuario**. Também é possível usar **pasta_dados=.\dados**, relativo ao executável. Não use pastas compartilhadas. O redirecionamento não move arquivos existentes. Para conservar preferências e perfis, transfira a pasta da edição com o programa fechado. Remova o INI portátil para voltar ao padrão.
+Nesse exemplo o destino padrão passa a ser **D:\MeusDados\exportacoes**. Para manter as exportações em comum, use a mesma raiz nas duas edições. Também é possível usar **pasta_dados=.\dados**, relativo ao executável. Não use pastas acessíveis a outras pessoas. O redirecionamento não move os arquivos existentes. Remova o INI portátil para voltar ao padrão.
 
 Exportação local por linha de comando, sem login nem envio ao Drive:
 

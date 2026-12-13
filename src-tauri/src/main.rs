@@ -19,7 +19,7 @@ fn iniciar() -> Result<(), String> {
         let entrada = args.next().ok_or("Informe o JSON do perfil")?;
         let destino = match args.next() {
             Some(p) => PathBuf::from(p),
-            None => janela::saida(&pasta)?,
+            None => portatil::pasta_exportacao()?,
         };
         if args.next().is_some() {
             return Err("Parametros excedentes".into());

@@ -15,26 +15,15 @@ const INI: &str = "configuracao.ini";
 static GRAVACAO: Mutex<()> = Mutex::new(());
 
 struct Configuracao {
-    destino: PathBuf,
     iniciar_minimizado: bool,
     icone_inicializado: Option<u64>,
 }
 
 fn gravar(base: &Path, config: &Configuracao) -> Result<(), String> {
-    let destino = &config.destino;
-    let valor = destino
-        .strip_prefix(base)
-        .unwrap_or(destino)
-        .to_str()
-        .ok_or("invalid_path")?;
-    if valor.contains(['\n', '\r']) {
-        return Err("invalid_path".into());
-    }
     let mut temp = tempfile::NamedTempFile::new_in(base).map_err(|_| "write_failed")?;
-    let pasta = if valor.is_empty() { "." } else { valor };
     writeln!(
         temp,
-        "[aplicativo]\npasta_saida={pasta}\niniciar_minimizado={}",
+        "[aplicativo]\niniciar_minimizado={}",
         config.iniciar_minimizado
     )
     .map_err(|_| "write_failed")?;
@@ -55,31 +44,18 @@ fn ler(base: &Path) -> Result<Configuracao, String> {
                     .find(|(chave, _)| chave.trim() == nome)
                     .map(|(_, valor)| valor.trim())
             };
-            let texto = valor("pasta_saida")
-                .filter(|v| !v.is_empty())
-                .ok_or("invalid_path")?;
-            let pasta = base.join(texto);
-            if !pasta.is_absolute() {
-                return Err("invalid_path".into());
-            }
             Ok(Configuracao {
-                destino: pasta,
                 iniciar_minimizado: valor("iniciar_minimizado")
                     .is_some_and(|v| v.eq_ignore_ascii_case("true")),
                 icone_inicializado: valor("icone_inicializado").and_then(|v| v.parse().ok()),
             })
         }
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Configuracao {
-            destino: base.join("exportacoes"),
             iniciar_minimizado: false,
             icone_inicializado: None,
         }),
         Err(_) => Err("invalid_path".into()),
     }
-}
-
-pub(crate) fn saida(base: &Path) -> Result<PathBuf, String> {
-    Ok(ler(base)?.destino)
 }
 
 fn atualizar(alterar: impl FnOnce(&mut Configuracao)) -> Result<(), String> {
@@ -115,7 +91,7 @@ fn salvar_inicio(app: &AppHandle, ativado: bool) -> Result<(), String> {
 
 #[tauri::command]
 pub(crate) fn pasta_saida() -> Result<PathBuf, String> {
-    saida(portatil::dados())
+    portatil::pasta_exportacao().map_err(|_| "invalid_path".into())
 }
 
 #[tauri::command]
@@ -128,7 +104,7 @@ async fn escolher_pasta() -> Result<Option<PathBuf>, String> {
         let Some(pasta) = dialogo.pick_folder() else {
             return Ok(None);
         };
-        atualizar(|config| config.destino = pasta.clone())?;
+        portatil::definir_saida(&pasta).map_err(|_| "write_failed")?;
         Ok(Some(pasta))
     })
     .await
@@ -145,8 +121,8 @@ fn mostrar(app: &AppHandle) {
 
 pub(crate) fn abrir(base: PathBuf) -> Result<(), String> {
     let config = ler(&base);
-    if let Ok(config) = &config {
-        let _ = fs::create_dir_all(&config.destino);
+    if let Ok(destino) = pasta_saida() {
+        let _ = fs::create_dir_all(destino);
     }
     let ocultar = config
         .as_ref()
