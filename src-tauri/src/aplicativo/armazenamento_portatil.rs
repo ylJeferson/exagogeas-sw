@@ -6,7 +6,7 @@ use std::{
 };
 
 static PASTA: OnceLock<PathBuf> = OnceLock::new();
-pub(crate) const PREFERENCIAS: &str = concat!(env!("CARGO_PKG_NAME"), ".ini");
+pub(crate) const PREFERENCIAS: &str = "exagogeas.ini";
 
 pub(crate) fn dados() -> &'static Path {
     PASTA.get().expect("Armazenamento nao inicializado")
@@ -16,18 +16,21 @@ fn raiz_dados() -> &'static Path {
     dados().parent().expect("Raiz dos dados indisponivel")
 }
 
-fn preferencia_saida() -> PathBuf {
-    dados().join("exportacao.ini")
+fn ler_ini(nome: &str) -> io::Result<String> {
+    match fs::read_to_string(dados().join(nome)) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(String::new()),
+        resultado => resultado,
+    }
 }
 
-fn ler_destino(ini: &str) -> Option<&str> {
+pub(crate) fn valor<'a>(ini: &'a str, chave: &str) -> Option<&'a str> {
     let mut aplicativo = false;
     for linha in ini.trim_start_matches('\u{feff}').lines().map(str::trim) {
         if linha.starts_with('[') {
             aplicativo = linha.eq_ignore_ascii_case("[aplicativo]");
         } else if aplicativo {
-            if let Some((chave, valor)) = linha.split_once('=') {
-                if chave.trim().eq_ignore_ascii_case("pasta_saida") && !valor.trim().is_empty() {
+            if let Some((nome, valor)) = linha.split_once('=') {
+                if nome.trim().eq_ignore_ascii_case(chave) && !valor.trim().is_empty() {
                     return Some(valor.trim());
                 }
             }
@@ -36,9 +39,117 @@ fn ler_destino(ini: &str) -> Option<&str> {
     None
 }
 
-pub(crate) fn pasta_exportacao() -> Result<PathBuf, String> {
-    let ini = fs::read_to_string(preferencia_saida()).map_err(|e| e.to_string())?;
-    let valor = ler_destino(&ini).ok_or("pasta_saida ausente em exportacao.ini")?;
+// Mantem as demais chaves e secoes intactas, inclusive as desconhecidas.
+pub(crate) fn definir(ini: &mut String, chave: &str, valor: &str) {
+    let fim = if ini.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut pos = 0;
+    let mut secao = None;
+    for linha in ini.split_inclusive('\n') {
+        let trecho = linha.trim_start_matches('\u{feff}').trim();
+        if trecho.starts_with('[') {
+            if secao.is_some() {
+                break;
+            }
+            if trecho.eq_ignore_ascii_case("[aplicativo]") {
+                secao = Some(pos + linha.len());
+            }
+        } else if secao.is_some()
+            && trecho
+                .split_once('=')
+                .is_some_and(|(nome, _)| nome.trim().eq_ignore_ascii_case(chave))
+        {
+            let tamanho = linha.trim_end_matches(['\r', '\n']).len();
+            ini.replace_range(pos..pos + tamanho, &format!("{chave}={valor}"));
+            return;
+        }
+        pos += linha.len();
+    }
+    let indice = secao.unwrap_or(ini.len());
+    let mut nova = String::new();
+    if indice > 0 && !ini[..indice].ends_with('\n') {
+        nova.push_str(fim);
+    }
+    if secao.is_none() {
+        nova.push_str("[aplicativo]");
+        nova.push_str(fim);
+    }
+    ini.insert_str(indice, &format!("{nova}{chave}={valor}{fim}"));
+}
+
+// O bloqueio fica fora do INI porque a gravacao atomica substitui o arquivo.
+fn bloquear() -> io::Result<fs::File> {
+    // O arquivo vazio permanece: exclui-lo ao fechar cria uma corrida no Windows.
+    let trava = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(dados().join("exagogeas.lock"))?;
+    trava.lock()?;
+    Ok(trava)
+}
+
+fn gravar(ini: &str) -> io::Result<()> {
+    let mut temp = tempfile::NamedTempFile::new_in(dados())?;
+    temp.write_all(ini.as_bytes())?;
+    temp.as_file().sync_all()?;
+    let destino = dados().join(PREFERENCIAS);
+    // Sincronizadores podem manter o arquivo aberto por alguns milissegundos.
+    let mut esperas = [25, 50, 100, 200].into_iter();
+    loop {
+        match temp.persist(&destino) {
+            Ok(_) => return Ok(()),
+            Err(e) if cfg!(windows) && matches!(e.error.raw_os_error(), Some(5 | 32 | 33)) => {
+                let Some(ms) = esperas.next() else {
+                    return Err(e.error);
+                };
+                temp = e.file;
+                std::thread::sleep(std::time::Duration::from_millis(ms));
+            }
+            Err(e) => return Err(e.error),
+        }
+    }
+}
+
+pub(crate) fn editar_ini(editar: impl FnOnce(&mut String)) -> Result<(), String> {
+    let _trava = bloquear().map_err(|e| e.to_string())?;
+    let anterior = preferencias()?;
+    let mut ini = anterior.clone();
+    editar(&mut ini);
+    if ini == anterior {
+        return Ok(());
+    }
+    gravar(&ini).map_err(|e| e.to_string())
+}
+
+pub(crate) fn inicio_minimizado(ini: &str) -> Result<bool, String> {
+    match valor(ini, "iniciar_minimizado")
+        .unwrap_or("false")
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "true" | "1" | "sim" => Ok(true),
+        "false" | "0" | "nao" | "não" => Ok(false),
+        _ => Err("iniciar_minimizado invalido".into()),
+    }
+}
+
+pub(crate) fn definir_inicio(ativado: bool) -> Result<(), String> {
+    editar_ini(|ini| {
+        definir(
+            ini,
+            "iniciar_minimizado",
+            if ativado { "true" } else { "false" },
+        )
+    })
+}
+
+pub(crate) fn preferencias() -> Result<String, String> {
+    fs::read_to_string(dados().join(PREFERENCIAS)).map_err(|e| e.to_string())
+}
+
+pub(crate) fn destino(ini: &str) -> Result<PathBuf, String> {
+    let valor = valor(ini, "pasta_saida").ok_or("pasta_saida ausente em exagogeas.ini")?;
     let destino = raiz_dados().join(valor);
     if !destino.is_absolute() {
         return Err("Pasta de exportacao invalida".into());
@@ -46,51 +157,71 @@ pub(crate) fn pasta_exportacao() -> Result<PathBuf, String> {
     Ok(destino)
 }
 
+pub(crate) fn pasta_exportacao() -> Result<PathBuf, String> {
+    destino(&preferencias()?)
+}
+
 pub(crate) fn definir_saida(destino: &Path) -> Result<(), String> {
     let destino = std::path::absolute(destino).map_err(|e| e.to_string())?;
-    gravar_destino(&destino, false).map_err(|e| e.to_string())
-}
-
-fn gravar_destino(destino: &Path, inicial: bool) -> io::Result<()> {
-    let relativo = destino.strip_prefix(raiz_dados()).unwrap_or(destino);
-    let texto = relativo.to_str().ok_or(io::ErrorKind::InvalidInput)?;
+    let relativo = destino.strip_prefix(raiz_dados()).unwrap_or(&destino);
+    let texto = relativo.to_str().ok_or("Pasta invalida")?;
     if texto.contains(['\n', '\r']) {
-        return Err(io::ErrorKind::InvalidInput.into());
+        return Err("Pasta invalida".into());
     }
-    let arquivo = preferencia_saida();
-    let mut temp = tempfile::NamedTempFile::new_in(arquivo.parent().unwrap())?;
-    writeln!(
-        temp,
-        "[aplicativo]\npasta_saida={}",
-        if texto.is_empty() { "." } else { texto }
-    )?;
-    temp.as_file().sync_all()?;
-    if inicial {
-        // As duas edicoes podem ser abertas pela primeira vez ao mesmo tempo.
-        match temp.persist_noclobber(&arquivo) {
-            Err(e) if e.error.kind() != io::ErrorKind::AlreadyExists => return Err(e.error),
-            _ => {}
-        }
-    } else {
-        temp.persist(&arquivo).map_err(|e| e.error)?;
-    }
-    Ok(())
+    editar_ini(|ini| {
+        definir(
+            ini,
+            "pasta_saida",
+            if texto.is_empty() { "." } else { texto },
+        )
+    })
 }
 
-fn preparar_saida() -> io::Result<()> {
-    let padrao = raiz_dados().join("exportacoes");
-    criar_privada(&padrao)?;
-    if !preferencia_saida().try_exists()? {
-        let antigo = match fs::read_to_string(dados().join(PREFERENCIAS)) {
-            Ok(ini) => ini,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
-            Err(e) => return Err(e),
-        };
-        let destino = match ler_destino(&antigo) {
-            Some(valor) if Path::new(valor) != Path::new("exportacoes") => dados().join(valor),
-            _ => padrao,
-        };
-        gravar_destino(&destino, true)?;
+fn apenas_preferencias(ini: &str, somente_saida: bool) -> bool {
+    ini.trim_start_matches('\u{feff}')
+        .lines()
+        .map(str::trim)
+        .all(|linha| {
+            linha.is_empty()
+                || linha.eq_ignore_ascii_case("[aplicativo]")
+                || linha.split_once('=').is_some_and(|(nome, _)| {
+                    nome.trim() == "pasta_saida"
+                        || (!somente_saida
+                            && matches!(nome.trim(), "iniciar_minimizado" | "icone_inicializado"))
+                })
+        })
+}
+
+fn preparar_preferencias() -> io::Result<()> {
+    criar_privada(&raiz_dados().join("exportacoes"))?;
+    let atual = ler_ini(PREFERENCIAS)?;
+    let usuario = ler_ini("exagogeas_sw.ini")?;
+    let saida = ler_ini("exportacao.ini")?;
+    let mut ini = atual.clone();
+    if valor(&ini, "pasta_saida").is_none() {
+        let pasta = valor(&saida, "pasta_saida")
+            .or_else(|| valor(&usuario, "pasta_saida"))
+            .unwrap_or("exportacoes");
+        definir(&mut ini, "pasta_saida", pasta);
+    }
+    for (chave, padrao) in [
+        ("iniciar_minimizado", Some("false")),
+        ("icone_inicializado", None),
+    ] {
+        if valor(&ini, chave).is_none() {
+            if let Some(v) = valor(&usuario, chave).or(padrao) {
+                definir(&mut ini, chave, v);
+            }
+        }
+    }
+    if ini != atual {
+        gravar(&ini)?;
+    }
+    // Mantem arquivos personalizados que contenham dados nao reconhecidos.
+    for (nome, texto) in [("exagogeas_sw.ini", usuario), ("exportacao.ini", saida)] {
+        if !texto.is_empty() && apenas_preferencias(&texto, nome == "exportacao.ini") {
+            fs::remove_file(dados().join(nome))?;
+        }
     }
     Ok(())
 }
@@ -182,9 +313,31 @@ fn migrar_legado(base: &Path, webview: &Path) -> io::Result<()> {
         adicionar(nome, &dados().join(nome))?;
     }
     adicionar("webview", webview)?;
-    adicionar("configuracao.ini", &dados().join(PREFERENCIAS))?;
     adicionar("google_desktop.json", &dados().join("google_desktop.json"))?;
-    let migrando = !itens.is_empty();
+    // O Usuario pode ter criado o INI comum antes da primeira abertura do Administrador.
+    let nome = concat!(env!("CARGO_PKG_NAME"), ".ini");
+    let origem = antiga.join("configuracao.ini");
+    let comum = ler_ini(PREFERENCIAS)?;
+    let mesclar = nome == PREFERENCIAS
+        && origem.try_exists()?
+        && !comum.is_empty()
+        && apenas_preferencias(&comum, false);
+    if mesclar {
+        if !fs::symlink_metadata(&origem)?.is_file() {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        let mut ini = fs::read_to_string(&origem)?;
+        for chave in ["pasta_saida", "icone_inicializado", "iniciar_minimizado"] {
+            if let Some(v) = valor(&comum, chave) {
+                definir(&mut ini, chave, v);
+            }
+        }
+        gravar(&ini)?;
+        fs::remove_file(origem)?;
+    } else {
+        adicionar("configuracao.ini", &dados().join(nome))?;
+    }
+    let migrando = mesclar || !itens.is_empty();
     for (origem, destino, duplicado) in itens {
         if duplicado {
             fs::remove_file(origem)?;
@@ -221,8 +374,9 @@ pub(crate) fn preparar() -> Result<PathBuf, String> {
     // Os dois processos podem usar o WebView2 ao mesmo tempo.
     let webview = pasta.join("webview").join(env!("CARGO_PKG_NAME"));
     fs::create_dir_all(pasta.join("webview")).map_err(|e| e.to_string())?;
+    let _trava = bloquear().map_err(|e| format!("Erro ao abrir configuracao: {e}"))?;
     migrar_legado(&base, &webview).map_err(|e| format!("Falha ao migrar dados locais: {e}"))?;
-    preparar_saida().map_err(|e| format!("Falha ao preparar a pasta de exportacao: {e}"))?;
+    preparar_preferencias().map_err(|e| format!("Falha ao unificar preferencias: {e}"))?;
     env::set_var("WEBVIEW2_USER_DATA_FOLDER", webview);
     Ok(pasta)
 }

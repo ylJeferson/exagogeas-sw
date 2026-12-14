@@ -29,20 +29,20 @@ export default function App() {
     localStorage.setItem("idioma", idioma);
   }, [idioma]);
   useEffect(() => {
-    const atualizarPasta = () => {
-      void invoke<string>("pasta_saida").then(setPasta).catch(() => setErro("failed"));
-    };
-    atualizarPasta();
-    window.addEventListener("focus", atualizarPasta);
     let ativo = true;
+    const atualizarPreferencias = () => {
+      void invoke<string>("pasta_saida").then(valor => { if (ativo) setPasta(valor); })
+        .catch(() => { if (ativo) setErro("failed"); });
+      void invoke<boolean>("iniciar_minimizado").then(valor => { if (ativo) setMinimizado(valor); })
+        .catch(() => { if (ativo) setErro("preferenceFailed"); });
+    };
+    atualizarPreferencias();
+    window.addEventListener("focus", atualizarPreferencias);
     const abrir = listen("abrir-configuracoes", () => setConfig(true));
     const inicio = listen<boolean>("inicio-alterado", ({ payload }) => setMinimizado(payload));
-    void inicio.then(() => invoke<boolean>("iniciar_minimizado"))
-      .then(valor => { if (ativo) setMinimizado(valor); })
-      .catch(() => { if (ativo) setErro("preferenceFailed"); });
     return () => {
       ativo = false;
-      window.removeEventListener("focus", atualizarPasta);
+      window.removeEventListener("focus", atualizarPreferencias);
       for (const registro of [abrir, inicio]) void registro.then(remover => remover()).catch(() => {});
     };
   }, []);

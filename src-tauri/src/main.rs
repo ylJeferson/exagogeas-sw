@@ -14,7 +14,7 @@ const PASTA_ANTIGA: &str = "usuario";
 const DADOS_ANTIGOS: &[&str] = &[];
 
 fn iniciar() -> Result<(), String> {
-    let pasta = portatil::preparar()?;
+    portatil::preparar()?;
     let mut args = std::env::args_os().skip(1);
     if args.next().as_deref() == Some(std::ffi::OsStr::new("--importar-login")) {
         let entrada = args.next().ok_or("Informe o JSON do perfil")?;
@@ -28,7 +28,7 @@ fn iniciar() -> Result<(), String> {
         perfil::exportar(entrada.as_ref(), &destino)?;
         return Ok(());
     }
-    janela::abrir(pasta)
+    janela::abrir()
 }
 
 fn main() {

@@ -32,9 +32,9 @@ pnpm desktop:build
 
 Execute **src-tauri\target\release\exagogeas_sw.exe**. Para usar em outro computador com Windows e WebView2, leve apenas o executável. Não é necessário instalar o aplicativo nem iniciar um servidor local.
 
-As duas edições usam a mesma raiz **C:\config\programas\exagogeas-sw**. Os perfis ficam em **exportacoes**. Alterar o destino atualiza **configuracao\exportacao.ini** para ambas. As preferências deste executável ficam em **configuracao\exagogeas_sw.ini** e os dados da interface em **configuracao\webview\exagogeas_sw**.
+As duas edições usam a mesma raiz **C:\config\programas\exagogeas-sw**. Os perfis ficam em **exportacoes**. A pasta de saída e a opção **Iniciar minimizado** ficam em **configuracao\exagogeas.ini** e são compartilhadas com o Administrador. O arquivo vazio **exagogeas.lock** evita gravações simultâneas. Os dados da interface ficam em **configuracao\webview\exagogeas_sw**.
 
-Ao atualizar, feche a versão anterior. A nova versão migra os arquivos conhecidos para **configuracao**. Credenciais idênticas são reunidas em uma cópia. Arquivos diferentes no mesmo destino geram um aviso de conflito. A pasta antiga só é removida quando vazia.
+Ao atualizar, feche as versões antigas. A primeira abertura importa o destino de **exportacao.ini** e o estado da bandeja de **exagogeas_sw.ini**, mantendo a preferência de inicialização do Administrador se já definida. Arquivos com chaves desconhecidas são preservados. A edição Usuário não utiliza as configurações administrativas nem lê arquivos da instalação do jogo.
 
 Em Configurações, **Iniciar minimizado** abre o aplicativo apenas na bandeja. Fechar a janela também a oculta. Clique no ícone **E** para restaurá-la ou escolha **Sair** no menu da bandeja para encerrar.
 

@@ -1,74 +1,19 @@
 use crate::{portatil, sincronizacao_google as google};
-use std::{
-    fs,
-    io::{self, Write},
-    path::{Path, PathBuf},
-    sync::Mutex,
-};
+use std::{fs, io, path::PathBuf};
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Emitter, Manager,
 };
 
-const INI: &str = portatil::PREFERENCIAS;
-static GRAVACAO: Mutex<()> = Mutex::new(());
-
-struct Configuracao {
-    iniciar_minimizado: bool,
-    icone_inicializado: Option<u64>,
-}
-
-fn gravar(base: &Path, config: &Configuracao) -> Result<(), String> {
-    let mut temp = tempfile::NamedTempFile::new_in(base).map_err(|_| "write_failed")?;
-    writeln!(
-        temp,
-        "[aplicativo]\niniciar_minimizado={}",
-        config.iniciar_minimizado
-    )
-    .map_err(|_| "write_failed")?;
-    if let Some(id) = config.icone_inicializado {
-        writeln!(temp, "icone_inicializado={id}").map_err(|_| "write_failed")?;
-    }
-    temp.as_file().sync_all().map_err(|_| "write_failed")?;
-    temp.persist(base.join(INI)).map_err(|_| "write_failed")?;
-    Ok(())
-}
-
-fn ler(base: &Path) -> Result<Configuracao, String> {
-    match fs::read_to_string(base.join(INI)) {
-        Ok(ini) => {
-            let valor = |nome: &str| {
-                ini.lines()
-                    .filter_map(|linha| linha.trim().split_once('='))
-                    .find(|(chave, _)| chave.trim() == nome)
-                    .map(|(_, valor)| valor.trim())
-            };
-            Ok(Configuracao {
-                iniciar_minimizado: valor("iniciar_minimizado")
-                    .is_some_and(|v| v.eq_ignore_ascii_case("true")),
-                icone_inicializado: valor("icone_inicializado").and_then(|v| v.parse().ok()),
-            })
-        }
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Configuracao {
-            iniciar_minimizado: false,
-            icone_inicializado: None,
-        }),
-        Err(_) => Err("invalid_path".into()),
-    }
-}
-
-fn atualizar(alterar: impl FnOnce(&mut Configuracao)) -> Result<(), String> {
-    let _guard = GRAVACAO.lock().map_err(|_| "write_failed")?;
-    let base = portatil::dados();
-    let mut config = ler(base)?;
-    alterar(&mut config);
-    gravar(base, &config)
-}
-
 #[tauri::command]
-fn iniciar_minimizado() -> Result<bool, String> {
-    Ok(ler(portatil::dados())?.iniciar_minimizado)
+fn iniciar_minimizado(app: AppHandle) -> Result<bool, String> {
+    let ativado = portatil::inicio_minimizado(&portatil::preferencias()?)?;
+    let item = app.state::<CheckMenuItem<tauri::Wry>>();
+    if item.is_checked().ok() != Some(ativado) {
+        let _ = item.set_checked(ativado);
+    }
+    Ok(ativado)
 }
 
 #[tauri::command]
@@ -78,11 +23,9 @@ fn definir_inicio_minimizado(app: AppHandle, ativado: bool) -> Result<(), String
 
 fn salvar_inicio(app: &AppHandle, ativado: bool) -> Result<(), String> {
     let item = app.state::<CheckMenuItem<tauri::Wry>>();
-    if let Err(erro) = atualizar(|config| config.iniciar_minimizado = ativado) {
-        if let Ok(anterior) = iniciar_minimizado() {
-            let _ = item.set_checked(anterior);
-        }
-        return Err(erro);
+    if portatil::definir_inicio(ativado).is_err() {
+        let _ = iniciar_minimizado(app.clone());
+        return Err("write_failed".into());
     }
     let _ = item.set_checked(ativado);
     let _ = app.emit("inicio-alterado", ativado);
@@ -119,22 +62,20 @@ fn mostrar(app: &AppHandle) {
     }
 }
 
-pub(crate) fn abrir(base: PathBuf) -> Result<(), String> {
-    let config = ler(&base);
+pub(crate) fn abrir() -> Result<(), String> {
+    let config = portatil::preferencias()?;
     if let Ok(destino) = pasta_saida() {
         let _ = fs::create_dir_all(destino);
     }
-    let ocultar = config
-        .as_ref()
-        .is_ok_and(|config| config.iniciar_minimizado);
+    let ocultar = portatil::inicio_minimizado(&config)?;
+    #[cfg(windows)]
+    let icone = portatil::valor(&config, "icone_inicializado").and_then(|v| v.parse().ok());
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| mostrar(app)))
         .manage(google::GoogleDesktop::default())
         .setup(move |app| {
             #[cfg(windows)]
-            let pendente = config
-                .ok()
-                .filter(|c| matches!(inicializar_icone(c.icone_inicializado), Ok(false)));
+            let pendente = matches!(inicializar_icone(icone), Ok(false));
             let abrir = MenuItem::with_id(app, "abrir", "Exagogeas SW", true, None::<&str>)?;
             let preferencias =
                 MenuItem::with_id(app, "preferencias", "Configurações", true, None::<&str>)?;
@@ -186,12 +127,12 @@ pub(crate) fn abrir(base: PathBuf) -> Result<(), String> {
                 })
                 .build(app)?;
             #[cfg(windows)]
-            if let Some(config) = pendente {
+            if pendente {
                 // O Explorer pode registrar o ícone alguns instantes após a criação.
                 std::thread::spawn(move || {
                     for _ in 0..12 {
                         std::thread::sleep(std::time::Duration::from_millis(500));
-                        if !matches!(inicializar_icone(config.icone_inicializado), Ok(false)) {
+                        if !matches!(inicializar_icone(icone), Ok(false)) {
                             break;
                         }
                     }
@@ -258,7 +199,8 @@ fn inicializar_icone(anterior: Option<u64>) -> io::Result<bool> {
         if chave.get_value::<u32, _>("IsPromoted").ok() != Some(1) {
             chave.set_value("IsPromoted", &1u32)?;
         }
-        atualizar(|config| config.icone_inicializado = Some(id)).map_err(io::Error::other)?;
+        portatil::editar_ini(|ini| portatil::definir(ini, "icone_inicializado", &id.to_string()))
+            .map_err(io::Error::other)?;
         return Ok(true);
     }
     Ok(false)
