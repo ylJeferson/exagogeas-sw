@@ -19,6 +19,9 @@ export const COPY = {
     same: "Selecione um arquivo diferente do destino da exportação.",
     portable: "Portátil", session: "Somente neste computador", connected: "Google Drive conectado",
     startMinimized: "Iniciar minimizado", startMinimizedDescription: "Abrir o aplicativo oculto na bandeja.",
+    startEngineAutomatically: "Iniciar motor automaticamente",
+    tlsTermination: "Terminação TLS experimental",
+    desktopCaptureUnavailable: "Indisponível nesta edição.",
     enabled: "Ativado", disabled: "Desativado", preferenceFailed: "Não foi possível acessar a preferência de inicialização.",
   },
   en: {
@@ -41,6 +44,9 @@ export const COPY = {
     same: "Select a file other than the export destination.",
     portable: "Portable", session: "This computer only", connected: "Google Drive connected",
     startMinimized: "Start minimized", startMinimizedDescription: "Start the app hidden in the system tray.",
+    startEngineAutomatically: "Start engine automatically",
+    tlsTermination: "Experimental TLS termination",
+    desktopCaptureUnavailable: "Unavailable in this edition.",
     enabled: "Enabled", disabled: "Disabled", preferenceFailed: "Could not access the startup preference.",
   },
 };

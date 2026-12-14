@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { FileJson, Settings, FolderOpen, Globe2, FileCheck2, ShieldCheck, History, Cloud, HardDrive, LoaderCircle, MonitorCog } from "lucide-react";
+import { FileJson, Settings, FolderOpen, Globe2, FileCheck2, ShieldCheck, History, Cloud, HardDrive, LoaderCircle, MonitorCog, Power } from "lucide-react";
 import { COPY } from "./idiomas";
 import { SincronizacaoGoogle } from "./sincronizacao_google";
 
@@ -118,6 +118,14 @@ export default function App() {
                 <span className="toggle-track" aria-hidden="true" />
                 {minimizado ? t.enabled : t.disabled}
               </button>
+            </div>
+            <div className="settings-row">
+              <span className="settings-icon"><Power /></span>
+              <div><strong>{t.startEngineAutomatically}</strong><p>{t.desktopCaptureUnavailable}</p></div>
+            </div>
+            <div className="settings-row">
+              <span className="settings-icon"><ShieldCheck /></span>
+              <div><strong>{t.tlsTermination}</strong><p>{t.desktopCaptureUnavailable}</p></div>
             </div>
             <div className="settings-row">
               <span className="settings-icon"><FolderOpen /></span>
